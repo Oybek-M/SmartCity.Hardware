@@ -1,5 +1,5 @@
 /**
- * SmartCity Universal Sensor Firmware v2.0
+ * SmartCity Universal Sensor Firmware v2.1
  * -----------------------------------------
  * Server-driven zero-code design:
  *   - Bir xil .ino barcha sensor turlari uchun ishlaydi
@@ -8,10 +8,10 @@
  *   - sensorType asosida kerakli sensor kutubxonasi aktivlashadi
  *
  * Qo'llab-quvvatlanadigan sensor turlari:
- *   0 = DHT22        (Harorat + Namlik)
- *   1 = SoilMoisture (Tuproq namligi, analog)
- *   2 = WaterTemp    (Suv harorati, DS18B20 OneWire)
- *   3 = Gas          (Havo sifati, MQ-135 analog)
+ *   0 = DHT22        (Harorat + Namlik)          — DHT22
+ *   1 = SoilMoisture (Tuproq namligi, analog)    — Capacitive Soil Moisture v2.0
+ *   2 = WaterTemp    (Suv harorati, DS18B20)     — DS18B20 OneWire
+ *   3 = Gas          (CO₂ darajasi, ppm)         — MQ-135 analog
  *
  * Pinout (standart):
  *   DHT22:       GPIO 4
@@ -213,13 +213,37 @@ void sendReading() {
             Serial.printf("[DS18B20] T=%.1f°C\n", temp);
             break;
         }
-        case 3: {  // Gas (MQ-135)
-            // ADC qiymatini ppm ga aylantirish (taxminiy, kalibrovka kerak)
-            int raw = analogRead(PIN_GAS_ADC);
-            float ppm = raw * (5000.0 / 4095.0);   // 0-5000 ppm diapazoni
-            doc["gasLevel"] = round(ppm);
+        case 3: {  // Gas (MQ-135 → CO₂, ppm)
+            // CO₂ hisoblash: logaritmik model (MQ-135 datasheet + community calibration)
+            //   Rs  = sensor qarshiligi gazda
+            //   Ro  = sensor qarshiligi toza havoda (kalibrovka qiymati)
+            //   ppm = a * (Rs/Ro)^b  — CO₂ uchun empirik konstantalar
+            //
+            // Kalibrovka qilish:
+            //   1. Sensorni toza havoda 20 daqiqa isiting
+            //   2. Serial'dan Rs qiymatini o'qing
+            //   3. Ro = Rs / 3.6  (CO₂ uchun toza havoda Rs/Ro ≈ 3.6)
+            //   4. Topilgan Ro ni quyidagi MQ135_RO ga yozing va qayta flash qiling
+            const float MQ135_RL = 10.0f;        // load resistance (kΩ) — PCB ga qarab
+            const float MQ135_RO = 76.63f;       // Ro (kΩ) — toza havoda kalibrovka kerak
+            const float MQ135_A  = 116.6020682f; // CO₂ uchun a konstanta
+            const float MQ135_B  = -2.769034857f;// CO₂ uchun b konstanta
+
+            int   raw     = analogRead(PIN_GAS_ADC);
+            float voltage = raw * (3.3f / 4095.0f);               // ESP32 ADC: 3.3V maks
+            if (voltage < 0.01f) {                                  // sensor ulanmagan
+                Serial.println("[MQ-135] Sensor ulanmagan (voltage=0)");
+                return;
+            }
+            float Rs    = MQ135_RL * (3.3f - voltage) / voltage;  // sensor qarshiligi (kΩ)
+            float ratio = Rs / MQ135_RO;                           // Rs/Ro
+            float ppm   = MQ135_A * pow(ratio, MQ135_B);
+            ppm = constrain(ppm, 400.0f, 5000.0f);                // CO₂: toza havo ~400ppm
+
+            doc["gasLevel"] = (int)round(ppm);
             hasReading = true;
-            Serial.printf("[MQ-135] raw=%d ppm=%.0f\n", raw, ppm);
+            Serial.printf("[MQ-135] raw=%d V=%.3f Rs=%.2f ratio=%.3f CO2=%.0fppm\n",
+                          raw, voltage, Rs, ratio, ppm);
             break;
         }
     }

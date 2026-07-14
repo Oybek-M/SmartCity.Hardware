@@ -277,7 +277,7 @@ void sendReading() {
 
 // ── NVS ga serial/secret yozish (bir martalik setup) ─────────────
 // Bu funksiyani ishlatish uchun setup() boshida chaqiring:
-//   writeNVS("ESP32-SENSOR-001", "esp32_device_secret_2026");
+//   writeNVS("ESP32-SENSOR-001", "<DeviceRegistration:Secret qiymati>");
 void writeNVS(const char* serial, const char* secret) {
     prefs.begin("smartcity", false);
     prefs.putString("serial", serial);

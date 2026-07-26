@@ -37,9 +37,9 @@
 #include <DallasTemperature.h>
 
 // ── Konfiguratsiya ────────────────────────────────────────────────
-#define WIFI_SSID         "YourWiFiSSID"
-#define WIFI_PASSWORD     "YourWiFiPassword"
-#define API_BASE_URL      "http://your-server.com/api"
+#define WIFI_SSID         "Wi-Fi"
+#define WIFI_PASSWORD     "12345678"
+#define API_BASE_URL      "http://your-server.com/api" // http://localhost:50965/
 #define SEND_INTERVAL_MS  30000   // 30 sekund
 
 // ── Pin raqamlari ─────────────────────────────────────────────────
